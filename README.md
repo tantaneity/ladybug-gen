@@ -2,7 +2,11 @@
 
 Twenty-two beetles, zero photos. Every one is drawn from numbers: a profile curve for the shell, a handful of signed distance marks for the pattern, and a light.
 
+![harlequin](media/harlequin.png)
+
 A ten second reel flashes a new beetle every tenth of a second, a hundred in total. Species repeat, individuals don't. Each slot gets its own seed, so spots shift a little, edges fray differently, and the left wing never quite matches the right one.
+
+![reel](media/reel.gif)
 
 ## How a beetle is built
 
@@ -11,6 +15,8 @@ The shell starts as half an outline, mirrored over the suture and inflated into 
 Highlights are the odd part. Instead of tracing a softbox, each species lists the shape of its reflections, and the pitted surface breaks them into sparkles. Smooth shells keep a clean glassy patch. Rough ones glitter.
 
 Legs and antennae are tapered segments with bristles and tiny claws.
+
+![species](media/species.png)
 
 ## Color
 
