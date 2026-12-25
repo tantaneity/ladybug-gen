@@ -12,14 +12,22 @@ Highlights are the odd part. Instead of tracing a softbox, each species lists th
 
 Legs and antennae are tapered segments with bristles and tiny claws.
 
+## Color
+
+Pigments are tuned against reference frames. The image is linear in its palette, so `tools/fit.sh` renders every pigment alone and solves for the colors that match. Blacks stay untouched. A small tone field per species handles the leftover drift of the light.
+
+Only numbers end up in the code. No pixels.
+
 ## Layout
 
 ```
 src/shape.rs      outlines and the dome under them
 src/pattern.rs    spots, blobs, strokes, layers, halos
 src/anatomy.rs    shells, limbs, relief, pigment
-src/render.rs     light, occlusion, highlights
+src/render.rs     light, occlusion, highlights, film
+src/tone.rs       color matrix and light field
 src/species/      one function per beetle
+tools/            color calibration
 ```
 
 Rust, CPU only. `glam` for vectors, `rayon` for cores, `png` for output.
