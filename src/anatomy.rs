@@ -2,6 +2,7 @@ use crate::color::Color;
 use crate::noise;
 use crate::pattern::{Layer, Mark, coverage, project};
 use crate::shape::Outline;
+use crate::tone::Tone;
 use glam::{Vec2, Vec3, vec2, vec3};
 
 const NORMAL_STEP: f32 = 0.003;
@@ -18,21 +19,41 @@ const STREAK_FREQUENCY: Vec2 = Vec2::new(16.0, 5.0);
 const STREAK_LEVEL: f32 = 0.05;
 const STREAK_CONTRAST: f32 = 1.8;
 const SUTURE_DULLNESS: f32 = 0.85;
-const SPECKLE_FREQUENCY: f32 = 34.0;
-const SPECKLE_SHARE: f32 = 0.5;
-const SEGMENT_WAIST: f32 = 0.78;
-const SEGMENT_BULGE: f32 = 0.26;
+const LIP_PATCH_FREQUENCY: f32 = 0.9;
+const EDGE_FALLOFF: f32 = 0.42;
+const EDGE_FALLOFF_POWER: f32 = 10.0;
+const DENSITY_FREQUENCY: f32 = 1.3;
+const DENSITY_SHARE: f32 = 0.42;
+const SPECKLE_FREQUENCY: f32 = 26.0;
+const SPECKLE_SHARE: f32 = 0.6;
+const LEATHER_FREQUENCY: f32 = 17.0;
+const LEATHER_DEPTH: f32 = 0.0065;
+const SUTURE_PATCH_FREQUENCY: f32 = 2.4;
+const SUTURE_GLEAM: f32 = 0.22;
+const SEGMENT_WAIST: f32 = 0.62;
+const SEGMENT_BULGE: f32 = 0.5;
+const SEGMENT_BEND: f32 = 0.09;
 const TOE_COUNT: f32 = 3.0;
-const TOE_NOTCH: f32 = 0.26;
-const BRISTLE_FREQUENCY: f32 = 45.0;
-const BRISTLE_LENGTH: f32 = 0.24;
-const LIMB_ROUGHNESS: f32 = 0.12;
-const LIMB_GLINT: f32 = 0.07;
-const LIMB_SHADE: f32 = 0.85;
-const LIMB_STREAK: f32 = 1.1;
-const STREAK_LEAN: Vec2 = Vec2::new(-0.2, -0.35);
-const STREAK_WIDTH: f32 = 0.4;
-const JOINT_SHADE: f32 = 0.55;
+const TOE_WAIST: f32 = 0.86;
+const TOE_FLARE: f32 = 0.2;
+const BRISTLE_FREQUENCY: f32 = 30.0;
+const BRISTLE_LENGTH: f32 = 0.2;
+const LIMB_LUMP: f32 = 0.1;
+const LIMB_LUMP_FREQUENCY: f32 = 3.0;
+const LIMB_ROUGHNESS: f32 = 0.06;
+const LIMB_GLINT: f32 = 0.05;
+const LIMB_SHADE: f32 = 0.8;
+const LIMB_BASE: f32 = 0.78;
+const LIMB_DENSITY: f32 = 0.35;
+const FIBRE_ACROSS: f32 = 1.7;
+const FIBRE_ALONG: f32 = 0.4;
+const FIBRE_THRESHOLD: f32 = 0.24;
+const FIBRE_BLUR: f32 = 0.14;
+const FIBRE_GLOSS: f32 = 0.55;
+const GLEAM_DENSITY: f32 = 0.88;
+const LIMB_RICHNESS: f32 = 1.12;
+const GLEAM_LIGHT: f32 = 1.7;
+const JOINT_SHADE: f32 = 0.6;
 
 pub struct Surface {
     pub height: f32,
@@ -109,7 +130,7 @@ impl Shell {
             grain: 0.08,
             wave: 0.004,
             gloss: 1.0,
-            glint: 0.015,
+            glint: 0.004,
             roll: 0.0,
             shift: Vec2::ZERO,
             axis: Vec2::X,
@@ -237,7 +258,8 @@ impl Shell {
     }
 
     fn relief(&self, point: Vec2, seed: u32) -> f32 {
-        let wave = noise::fractal(point * WAVE_FREQUENCY, 5, seed ^ 0x77) * self.wave;
+        let leather = noise::fractal(point * LEATHER_FREQUENCY, 3, seed ^ 0x78) * LEATHER_DEPTH;
+        let wave = noise::fractal(point * WAVE_FREQUENCY, 5, seed ^ 0x77) * self.wave + leather;
         let Some(pits) = &self.pits else { return wave };
         let distance = noise::nearest_pit(self.skin(point) / pits.size, pits.jitter, seed ^ 0x99);
         wave - pits.depth * coverage(distance - PIT_RADIUS, PIT_RADIUS)
@@ -275,15 +297,23 @@ impl Shell {
             color = color.mix(rim.color, coverage(1.0 - rim.width - level, 0.02));
         }
         if let Some(suture) = &self.suture {
-            color = color.mix(suture.color, coverage(skin.x.abs() - suture.width, suture.width * 0.8));
+            let patch = noise::value(vec2(skin.y * SUTURE_PATCH_FREQUENCY, 0.5), seed ^ 0x34);
+            color = color.mix(suture.color, coverage(skin.x.abs() - suture.width * (0.75 + 0.45 * patch), suture.width * 0.8));
+            let gleam = coverage((skin.x - suture.width * 1.7).abs() - suture.width * 0.2, suture.width * 0.5);
+            color = color.mix(Color::WHITE, gleam * patch.max(0.0) * SUTURE_GLEAM);
             let from_edge = (1.0 - level) * self.outline.reach;
             let groove = coverage((from_edge - LIP_WIDTH).abs() - LIP_GROOVE, LIP_GROOVE);
             let bead = coverage(from_edge - LIP_WIDTH * 0.6, LIP_WIDTH * 0.3);
+            let wear = noise::fractal(point * LIP_PATCH_FREQUENCY, 3, seed ^ 0x35);
+            let groove = groove * (0.45 + 1.3 * wear).clamp(0.0, 1.0);
+            let bead = bead * (0.3 - 1.6 * wear).clamp(0.0, 1.0);
             color = color * (1.0 - LIP_SHADE * groove + LIP_LIGHT * bead);
         }
         let mottle = noise::fractal(point * 3.0, 4, seed ^ 0x33) + noise::fractal(point * GRAIN_STRETCH, 3, seed ^ 0x44);
         let speckle = noise::fractal(point * SPECKLE_FREQUENCY, 2, seed ^ 0x55) * SPECKLE_SHARE;
-        color * (1.0 + mottle * self.grain + speckle * (self.grain + 0.08))
+        let density = 1.0 + DENSITY_SHARE * noise::fractal(point * DENSITY_FREQUENCY, 5, seed ^ 0x36);
+        let falloff = 1.0 - EDGE_FALLOFF * level.powf(EDGE_FALLOFF_POWER);
+        color.dense(density) * ((1.0 + mottle * self.grain + speckle * (self.grain + 0.12)) * falloff)
     }
 }
 
@@ -354,14 +384,17 @@ impl Limb {
     fn surface(&self, point: Vec2, hit: Hit, seed: u32) -> Surface {
         let smooth_normal = hit.lean.extend((1.0 - hit.lean.length_squared()).max(0.0).sqrt());
         let rough = vec2(noise::value(point * 38.0, seed), noise::value(point * 38.0, seed ^ 0x5));
-        let mottle = 1.0 + 1.1 * noise::fractal(point * 11.0, 4, seed ^ 0x66);
-        let streak = coverage(hit.lean.distance(STREAK_LEAN) - STREAK_WIDTH, STREAK_WIDTH);
-        let shade = (0.6 + LIMB_STREAK * streak) * (1.0 - LIMB_SHADE * hit.lean.length_squared()) * (1.0 - JOINT_SHADE * hit.joint);
+        let across = hit.across + 0.25 * noise::value(point * LIMB_LUMP_FREQUENCY, seed ^ 0x65);
+        let fibre = noise::fractal(vec2(across * FIBRE_ACROSS, hit.length * FIBRE_ALONG), 3, seed ^ 0x66);
+        let facing = 1.0 - hit.lean.length_squared();
+        let gleam = coverage(FIBRE_THRESHOLD - fibre, FIBRE_BLUR) * facing;
+        let shade = (LIMB_BASE + 0.9 * fibre).max(0.12) * (1.0 - LIMB_SHADE * (1.0 - facing)) * (1.0 - JOINT_SHADE * hit.joint);
+        let pigment = self.color.mix(self.tip, hit.along.powi(3)).dense(LIMB_RICHNESS - LIMB_DENSITY * fibre);
         Surface {
             height: 0.2 + hit.height,
             smooth_normal,
             bumpy_normal: (smooth_normal + (rough * LIMB_ROUGHNESS).extend(0.0)).normalize(),
-            albedo: self.color.mix(self.tip, hit.along.powi(3)) * (mottle * shade),
+            albedo: (pigment * shade).mix(pigment.dense(GLEAM_DENSITY) * GLEAM_LIGHT, gleam * FIBRE_GLOSS),
             gloss: 1.0,
             glint: LIMB_GLINT,
             sparkle: Some(0.0),
@@ -373,27 +406,34 @@ struct Hit {
     height: f32,
     lean: Vec2,
     along: f32,
+    across: f32,
+    length: f32,
     joint: f32,
 }
 
 impl Hit {
     fn on_segment(point: Vec2, from: (Vec2, f32), to: (Vec2, f32), lobes: f32, seed: u32) -> Option<Hit> {
         let along = project(point, from.0, to.0);
-        let arm = point - from.0.lerp(to.0, along);
+        let axis = to.0 - from.0;
+        let bend = SEGMENT_BEND * noise::value(from.0 * 7.3, seed ^ 0x72) * (along * std::f32::consts::PI).sin();
+        let arm = point - from.0.lerp(to.0, along) - axis.perp() * bend;
         let thickness = from.1 + (to.1 - from.1) * along;
         let lobe = (along * lobes).fract();
         let swell = if lobes > 1.0 {
-            1.0 - TOE_NOTCH * (2.0 * lobe - 1.0).powi(4)
+            TOE_WAIST + TOE_FLARE * lobe.powf(0.8) * (1.0 - lobe.powi(12))
         } else {
-            SEGMENT_WAIST + SEGMENT_BULGE * (along * std::f32::consts::PI).sin().sqrt()
+            SEGMENT_WAIST + SEGMENT_BULGE * (along.powf(0.75) * std::f32::consts::PI).sin().max(0.0).sqrt()
         };
-        let bristle = noise::value(point * BRISTLE_FREQUENCY, seed ^ 0x71).max(0.0).powi(3) * BRISTLE_LENGTH * thickness;
-        let radius = thickness * swell + bristle;
+        let bristle = noise::value(point * BRISTLE_FREQUENCY, seed ^ 0x71).max(0.0).powi(5) * BRISTLE_LENGTH * thickness;
+        let lump = 1.0 + LIMB_LUMP * noise::fractal(point * LIMB_LUMP_FREQUENCY, 3, seed ^ 0x73);
+        let radius = thickness * swell * lump + bristle;
         let inside = radius * radius - arm.length_squared();
         (inside > 0.0).then(|| Hit {
             height: inside.sqrt(),
             lean: arm / radius,
             along,
+            across: arm.dot(axis.perp().normalize()) / radius,
+            length: along * axis.length() / from.1.max(to.1),
             joint: (2.0 * lobe - 1.0).powi(6),
         })
     }
@@ -440,4 +480,5 @@ pub struct Beetle {
     pub tilt: f32,
     pub parts: Vec<Part>,
     pub glares: Vec<Glare>,
+    pub tone: Tone,
 }

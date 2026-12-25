@@ -2,10 +2,11 @@ use crate::anatomy::{Beetle, Surface};
 use crate::color::Color;
 use crate::noise;
 use crate::pattern::coverage;
-use glam::{Vec2, Vec3, vec2, vec3};
+use glam::{Vec2, Vec3, ivec2, vec2, vec3};
 use rayon::prelude::*;
 
 const REFERENCE_FRAME: f32 = 1080.0;
+const CLARITY_FLOOR: f32 = 0.12;
 const PIXELS_PER_UNIT: f32 = 100.0;
 const SUBSAMPLES: usize = 3;
 const KEY_LIGHT: Vec3 = Vec3::new(-0.18, -0.3, 0.936);
@@ -15,7 +16,14 @@ const FILL: f32 = 0.5;
 const KEY: f32 = 0.62;
 const SHEEN: f32 = 0.0006;
 const FRESNEL: f32 = 0.01;
-const SATURATION: f32 = 1.12;
+const BODY_WARP: [(f32, f32); 2] = [(0.4, 0.085), (2.1, 0.014)];
+const BREAK_FREQUENCY: Vec2 = Vec2::new(13.0, 8.0);
+const BREAK_DEPTH: f32 = 1.5;
+const BREAK_BLUR: f32 = 0.7;
+const BREAK_SHARE: f32 = 0.6;
+const CLARITY_RADIUS: f32 = 1.1;
+const CLARITY: f32 = 0.7;
+const FILM_GRAIN: f32 = 0.05;
 const GLARE_CORE: f32 = 2.0;
 const FILM_FREQUENCY: Vec2 = Vec2::new(7.0, 3.0);
 const FILM_SHARE: f32 = 0.5;
@@ -63,6 +71,22 @@ impl Shot<'_> {
                 total * (1.0 / (SUBSAMPLES * SUBSAMPLES) as f32)
             })
             .collect();
+        self.develop(pixels)
+    }
+
+    fn develop(&self, pixels: Vec<Color>) -> Image {
+        let glow: Vec<f32> = pixels.iter().map(|pixel| pixel.luminance().sqrt()).collect();
+        let blurred = blur(&glow, self.size, CLARITY_RADIUS * self.size as f32 / REFERENCE_FRAME);
+        let pixels = pixels
+            .into_iter()
+            .enumerate()
+            .map(|(index, pixel)| {
+                let cell = ivec2((index % self.size) as i32, (index / self.size) as i32);
+                let grain = (noise::random(cell, self.seed ^ 0x6) - 0.5) * FILM_GRAIN;
+                let detail = CLARITY * (glow[index] - blurred[index]) / glow[index].max(CLARITY_FLOOR);
+                pixel * (1.0 + detail * 2.0 + grain).max(0.0)
+            })
+            .collect();
         Image { size: self.size, pixels }
     }
 
@@ -74,7 +98,10 @@ impl Shot<'_> {
         let scale = REFERENCE_FRAME / (self.size * SUBSAMPLES) as f32;
         let frame = (vec2(x as f32, y as f32) + 0.5) * scale;
         let offset = frame - self.beetle.place + vec2(0.0, self.rise);
-        Vec2::from_angle(-self.beetle.tilt.to_radians()).rotate(offset) / PIXELS_PER_UNIT
+        let point = Vec2::from_angle(-self.beetle.tilt.to_radians()).rotate(offset) / PIXELS_PER_UNIT;
+        BODY_WARP.iter().fold(point, |warped, &(frequency, reach)| {
+            warped + noise::drift(point * frequency, 2, self.seed ^ 0x3) * reach
+        })
     }
 
     fn trace(&self, point: Vec2) -> Option<Surface> {
@@ -100,13 +127,19 @@ impl Shot<'_> {
             noise::fractal(point * RIPPLE_FREQUENCY, 3, self.seed ^ 0x1),
         );
         let film = 1.0 + FILM_SHARE * noise::fractal(point * FILM_FREQUENCY, 5, self.seed ^ 0x2);
+        let breakup = noise::fractal(point * BREAK_FREQUENCY, 3, self.seed ^ 0x4);
         for glare in &self.beetle.glares {
             let distance = glare.mark.distance(point + lean * glare.scatter + ripple * glare.ripple());
-            let amount = glitter(coverage(distance, glare.soft), surface.sparkle, glare.strength) * film * glare.strength * surface.gloss;
+            let amount = glitter(shatter(coverage(distance, glare.soft), breakup), surface.sparkle, glare.strength) * film * glare.strength * surface.gloss;
             color = color + glare.color * (amount * light);
         }
-        color.saturate(SATURATION)
+        self.beetle.tone.grade(color, point)
     }
+}
+
+fn shatter(profile: f32, breakup: f32) -> f32 {
+    let torn = ((profile * 2.0 - 1.0 + breakup * BREAK_DEPTH) / BREAK_BLUR + 0.5).clamp(0.0, 1.0);
+    profile + (torn * profile.sqrt() - profile) * BREAK_SHARE
 }
 
 fn glitter(profile: f32, sparkle: Option<f32>, strength: f32) -> f32 {

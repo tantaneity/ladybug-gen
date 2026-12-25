@@ -45,6 +45,10 @@ pub fn fractal(point: Vec2, octaves: u32, seed: u32) -> f32 {
     total
 }
 
+pub fn drift(point: Vec2, octaves: u32, seed: u32) -> Vec2 {
+    vec2(fractal(point, octaves, seed), fractal(point, octaves, seed ^ 0xD1F7))
+}
+
 pub fn nearest_pit(point: Vec2, jitter: f32, seed: u32) -> f32 {
     let cell = point.floor().as_ivec2();
     let mut nearest = f32::MAX;

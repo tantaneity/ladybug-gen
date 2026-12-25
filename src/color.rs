@@ -3,12 +3,14 @@ use std::ops::{Add, Mul};
 
 const LUMINANCE: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
 const SHOULDER_START: f32 = 0.75;
+const PIGMENT_FLOOR: f32 = 0.0008;
 
 #[derive(Clone, Copy)]
 pub struct Color(pub Vec3);
 
 impl Color {
     pub const BLACK: Color = Color(Vec3::ZERO);
+    pub const WHITE: Color = Color(Vec3::ONE);
 
     pub fn hex(code: u32) -> Self {
         let channel = |shift: u32| decode(((code >> shift) & 0xFF) as f32 / 255.0);
@@ -23,9 +25,12 @@ impl Color {
         Color(self.0 * other.0)
     }
 
-    pub fn saturate(self, amount: f32) -> Self {
-        let gray = Vec3::splat(self.0.dot(LUMINANCE));
-        Color(gray.lerp(self.0, amount).max(Vec3::ZERO))
+    pub fn luminance(self) -> f32 {
+        self.0.dot(LUMINANCE)
+    }
+
+    pub fn dense(self, density: f32) -> Self {
+        Color(self.0.max(Vec3::splat(PIGMENT_FLOOR)).powf(density))
     }
 
     pub fn to_bytes(self) -> [u8; 3] {

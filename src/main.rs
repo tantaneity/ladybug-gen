@@ -5,6 +5,7 @@ mod pattern;
 mod render;
 mod shape;
 mod species;
+mod tone;
 
 use anatomy::Beetle;
 use render::{Image, Shot};

@@ -3,12 +3,18 @@ use crate::noise;
 use crate::shape::closed_curve;
 use glam::{Vec2, vec2};
 
-const COARSE_WOBBLE: f32 = 2.6;
-const FINE_WOBBLE: f32 = 24.0;
+const WARP_FREQUENCY: f32 = 1.3;
+const WARP_REACH: f32 = 0.09;
+const EDGE_FREQUENCY: f32 = 5.0;
+const EDGE_OCTAVES: u32 = 5;
+const EDGE_SHARE: f32 = 2.6;
+const CRUMB_FREQUENCY: f32 = 30.0;
+const CRUMB_SHARE: f32 = 2.4;
+const FOCUS_FREQUENCY: f32 = 1.4;
+const FOCUS_SHARE: f32 = 0.7;
 const HALO_WOBBLE: f32 = 38.0;
 const HALO_RAGGED: f32 = 0.35;
 const HALO_SOFT: f32 = 0.45;
-const COARSE_SHARE: f32 = 0.7;
 const MARK_SHIFT: f32 = 0.025;
 const MERGE_RADIUS: f32 = 0.05;
 
@@ -160,20 +166,23 @@ impl Layer {
             let reach = distance + (ragged - 1.0) * halo.width;
             color = color.mix(halo.color, coverage(reach, halo.width * HALO_SOFT));
         }
-        color.mix(self.color, coverage(distance, self.soft) * self.opacity)
+        let focus = 1.0 + FOCUS_SHARE * noise::value(point * FOCUS_FREQUENCY, seed ^ 0x24);
+        color.mix(self.color, coverage(distance, self.soft * focus) * self.opacity)
     }
 
     fn distance(&self, point: Vec2, seed: u32) -> f32 {
         let folded = if self.side == Side::Both { vec2(point.x.abs(), point.y) } else { point };
         let flank = if point.x < 0.0 { 1 } else { 0 };
+        let folded = folded + noise::drift(point * WARP_FREQUENCY, 2, seed ^ 0x25) * WARP_REACH;
         let mut nearest = f32::MAX;
         for (index, mark) in self.marks.iter().enumerate() {
             let shift = noise::random_offset(index as i32 * 2 + flank, seed) * MARK_SHIFT;
             nearest = smooth_union(nearest, mark.distance(folded + shift));
         }
-        let coarse = noise::value(point * COARSE_WOBBLE, seed ^ 0x11) * COARSE_SHARE;
-        let fine = noise::value(point * FINE_WOBBLE, seed ^ 0x22);
-        nearest + (coarse + fine) * self.ragged
+        let edge = noise::fractal(point * EDGE_FREQUENCY, EDGE_OCTAVES, seed ^ 0x11) * EDGE_SHARE;
+        let patchy = noise::value(point * FOCUS_FREQUENCY, seed ^ 0x26).max(0.0);
+        let crumbs = noise::fractal(point * CRUMB_FREQUENCY, 2, seed ^ 0x22) * CRUMB_SHARE * patchy;
+        nearest + (edge + crumbs) * self.ragged
     }
 }
 

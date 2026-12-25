@@ -2,16 +2,19 @@ mod banded;
 mod dark_spots;
 mod leaf_beetles;
 mod pale_spots;
+mod tones;
 
 use crate::anatomy::{Beetle, Glare, Part, Shell, dome, limb};
+use crate::tone::Tone;
 use glam::vec2;
+use tones::TONES;
 
-const TIP_TAPER: f32 = 0.45;
+const TIP_TAPER: f32 = 0.4;
 const CLUB_SWELL: f32 = 2.0;
 const ANTENNA_BEADS: f32 = 4.0;
 
 pub fn all() -> Vec<Beetle> {
-    vec![
+    let beetles = vec![
         dark_spots::ashy(),
         dark_spots::twenty_two_spot(),
         pale_spots::twice_stabbed(),
@@ -34,11 +37,12 @@ pub fn all() -> Vec<Beetle> {
         pale_spots::fourteen_spot(),
         banded::white_striped(),
         dark_spots::squash(),
-    ]
+    ];
+    beetles.into_iter().zip(TONES).map(|(beetle, tone)| Beetle { tone, ..beetle }).collect()
 }
 
 fn beetle(name: &'static str, place: (f32, f32), tilt: f32, parts: Vec<Vec<Part>>, glares: Vec<Glare>) -> Beetle {
-    Beetle { name, place: vec2(place.0, place.1), tilt, parts: parts.into_iter().flatten().collect(), glares }
+    Beetle { name, place: vec2(place.0, place.1), tilt, parts: parts.into_iter().flatten().collect(), glares, tone: Tone::NEUTRAL }
 }
 
 fn one(shell: Shell) -> Vec<Part> {
@@ -80,5 +84,5 @@ fn eye_pair(x: f32, y: f32, radius_x: f32, radius_y: f32, degrees: f32) -> Vec<P
 }
 
 fn eye(x: f32, y: f32, radius_x: f32, radius_y: f32, degrees: f32) -> Shell {
-    dome(x, y, radius_x, radius_y, degrees, 0x121115).edge(0x35312f).glint(0.3)
+    dome(x, y, radius_x, radius_y, degrees, 0x08080b).edge(0x1d1a1c).glint(0.12)
 }
